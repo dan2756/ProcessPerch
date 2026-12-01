@@ -1,3 +1,4 @@
 /mtop
+cmd/mtop/mtop
 *.test
 *.out
