@@ -35,7 +35,7 @@ Press `enter` on a group to see what is inside it:
 ## Install
 
 ```
-go install github.com/dan2756/mtop@latest
+go install github.com/dan2756/ProcessPerch/cmd/mtop@latest
 ```
 
 Requires Go 1.24 or newer to build. mtop is a single binary; at runtime it
