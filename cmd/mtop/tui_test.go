@@ -362,6 +362,23 @@ func TestFilter(t *testing.T) {
 	}
 }
 
+func TestFilterMatchesDecomposedAppName(t *testing.T) {
+	const nfd = "U\u0308bersicht"
+	u := testUI(t, []Process{
+		{PID: 1, CPU: 2, Comm: "/Applications/" + nfd + ".app/Contents/MacOS/" + nfd},
+		{PID: 2, CPU: 1, Comm: "other"},
+	})
+	// Typed text is NFC; the app path macOS returns is NFD.
+	press(t, u, "/\u00dcber")
+	if got := groupNames(u.visible()); !reflect.DeepEqual(got, []string{nfd}) {
+		t.Fatalf("visible = %v, want %s", got, nfd)
+	}
+	press(t, u, "\x1b/uber")
+	if got := groupNames(u.visible()); len(got) != 0 {
+		t.Fatalf("umlautless filter matched %v", got)
+	}
+}
+
 func TestEmptyFilterKeepsSelection(t *testing.T) {
 	u := testUI(t, loadFixture(t, "ps_darwin.txt"))
 	press(t, u, "jj")

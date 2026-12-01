@@ -208,6 +208,26 @@ func TestSortGroups(t *testing.T) {
 	}
 }
 
+func TestNameKeyFoldsComposition(t *testing.T) {
+	const (
+		nfd = "U\u0308bersicht" // U + combining diaeresis, as on macOS
+		nfc = "\u00dcbersicht"
+	)
+	if nameKey(nfd) != nameKey(nfc) || nameKey(nfd) != nameKey("\u00fcbersicht") {
+		t.Fatalf("nameKey nfd %q nfc %q lower %q", nameKey(nfd), nameKey(nfc), nameKey("\u00fcbersicht"))
+	}
+	// Normalization must not turn "ü" into "u" and match a different app.
+	if strings.Contains(nameKey(nfd), nameKey("uber")) {
+		t.Fatal("umlaut was stripped")
+	}
+	// Equal folded names fall through to the raw key, so two copies stay ordered.
+	decomp := &Group{Name: nfd, Key: "b"}
+	comp := &Group{Name: nfc, Key: "a"}
+	if lessName(decomp, comp) || !lessName(comp, decomp) {
+		t.Errorf("lessName did not break the tie on key: decomp<comp %v comp<decomp %v", lessName(decomp, comp), lessName(comp, decomp))
+	}
+}
+
 func TestSortKeys(t *testing.T) {
 	k := sortCPU
 	var seen []string
