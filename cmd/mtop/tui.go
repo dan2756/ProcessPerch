@@ -151,10 +151,10 @@ func (u *ui) refresh() {
 func (u *ui) visible() []Group {
 	g := u.groups
 	if u.filter != "" {
-		needle := strings.ToLower(u.filter)
+		needle := nameKey(u.filter)
 		var matched []Group
 		for _, grp := range g {
-			if strings.Contains(strings.ToLower(grp.Name), needle) {
+			if strings.Contains(nameKey(grp.Name), needle) {
 				matched = append(matched, grp)
 			}
 		}

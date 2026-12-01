@@ -5,6 +5,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Group is a set of processes that belong to the same app.
@@ -180,8 +182,16 @@ func sortGroups(groups []Group, by sortKey) {
 	})
 }
 
+// nameKey folds an app name for comparison. macOS stores paths in NFD, while
+// a typed filter is usually NFC, so the same "Übersicht" would not match
+// without normalizing. Case folding stays strings.ToLower, which is what
+// the filter and the name sort already used.
+func nameKey(s string) string {
+	return strings.ToLower(norm.NFC.String(s))
+}
+
 func lessName(a, b *Group) bool {
-	la, lb := strings.ToLower(a.Name), strings.ToLower(b.Name)
+	la, lb := nameKey(a.Name), nameKey(b.Name)
 	if la != lb {
 		return la < lb
 	}
