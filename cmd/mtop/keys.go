@@ -30,15 +30,46 @@ type key struct {
 func readKeys(r io.Reader, keys chan<- key) {
 	defer close(keys)
 	buf := make([]byte, 256)
+	var pending []byte
 	for {
 		n, err := r.Read(buf)
-		for _, k := range parseKeys(buf[:n]) {
+		pending = append(pending, buf[:n]...)
+		emit := pending
+		// A multibyte rune can arrive split (a paste fills this buffer, or
+		// Read returns a short count). Hold the incomplete tail until the
+		// rest shows up; decoding it now would turn one character into
+		// several replacement runes. A lone ESC is a complete byte, so it
+		// is still delivered as Escape.
+		if err == nil {
+			if s := incompleteUTF8Suffix(pending); s > 0 {
+				emit = pending[:len(pending)-s]
+			}
+		}
+		for _, k := range parseKeys(emit) {
 			keys <- k
 		}
+		pending = pending[len(emit):]
 		if err != nil {
 			return
 		}
 	}
+}
+
+// incompleteUTF8Suffix is the length of a trailing partial UTF-8 sequence,
+// or 0 when b ends on a character boundary (including invalid bytes, which
+// decode as a single replacement rune).
+func incompleteUTF8Suffix(b []byte) int {
+	if len(b) == 0 {
+		return 0
+	}
+	i := len(b) - 1
+	for i >= 0 && len(b)-i < utf8.UTFMax && !utf8.RuneStart(b[i]) {
+		i--
+	}
+	if i < 0 || utf8.FullRune(b[i:]) {
+		return 0
+	}
+	return len(b) - i
 }
 
 // parseKeys decodes one read's worth of raw terminal input. Terminals send
