@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/width"
 )
 
 // formatBytes renders a byte count in short binary units: 512K, 14M, 1.2G.
@@ -65,9 +67,11 @@ func joinPIDs(pids []int, sep string) string {
 	return b.String()
 }
 
-// wide holds the East Asian wide and fullwidth ranges, which take two
-// terminal columns: CJK, kana, Hangul, fullwidth forms and the common emoji
-// blocks.
+// wide lists code points that take two terminal columns even though Unicode
+// East Asian Width calls them neutral. Emoji in these blocks are the usual
+// case: a terminal draws U+1F321 (thermometer) in two columns. runeWidth also
+// treats East Asian Wide and Fullwidth as two columns, so characters this
+// list misses (🚀, ✨, 🪐, newer CJK) still measure correctly.
 var wide = &unicode.RangeTable{
 	R16: []unicode.Range16{
 		{0x1100, 0x115f, 1},
@@ -144,6 +148,10 @@ func runeWidth(r rune) int {
 	case unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf):
 		return 0
 	case unicode.Is(wide, r):
+		return 2
+	}
+	switch width.LookupRune(r).Kind() {
+	case width.EastAsianWide, width.EastAsianFullwidth:
 		return 2
 	}
 	return 1

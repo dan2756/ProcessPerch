@@ -52,6 +52,10 @@ func TestWideAndCombiningWidth(t *testing.T) {
 		{"ｶﾀｶﾅ", 4}, // halfwidth katakana
 		{"ＡＢ", 4},
 		{"한글", 4},
+		{"🌡", 2}, // U+1F321 is Neutral in East Asian Width, two columns on screen
+		{"🚀", 2}, // U+1F680 is Wide and outside the hand-listed emoji blocks
+		{"✨", 2},
+		{"🪐", 2},
 	}
 	for _, tt := range tests {
 		if got := displayWidth(tt.s); got != tt.want {
@@ -76,6 +80,13 @@ func TestWideAndCombiningWidth(t *testing.T) {
 	// Combining marks stay with the letter they belong to.
 	if got := truncate(nfd, 3); got != "Üb…" {
 		t.Errorf("truncate NFD = %q", got)
+	}
+	// A wide emoji reserves two columns, same as one CJK character.
+	if got := pad("🚀", 4); got != "🚀  " {
+		t.Errorf("pad rocket = %q", got)
+	}
+	if got := truncate("🚀ab", 2); got != "…" {
+		t.Errorf("truncate rocket = %q", got)
 	}
 }
 
