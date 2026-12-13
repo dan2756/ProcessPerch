@@ -1,9 +1,11 @@
 package main
 
 import (
+	"io"
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestParseKeys(t *testing.T) {
@@ -45,5 +47,51 @@ func TestReadKeys(t *testing.T) {
 	}
 	if string(got) != "jk" {
 		t.Errorf("readKeys = %q", string(got))
+	}
+}
+
+// oneByteReader returns its input one byte per Read, the way a short read
+// or a paste that fills the 256-byte buffer can split a rune.
+type oneByteReader struct{ b []byte }
+
+func (r *oneByteReader) Read(p []byte) (int, error) {
+	if len(r.b) == 0 {
+		return 0, io.EOF
+	}
+	if len(p) == 0 {
+		return 0, nil
+	}
+	p[0] = r.b[0]
+	r.b = r.b[1:]
+	return 1, nil
+}
+
+func TestReadKeysSplitRune(t *testing.T) {
+	// é is 2 bytes, 漢 is 3, 🚀 is 4. One byte at a time must not turn them
+	// into replacement characters in the filter.
+	in := "é漢🚀j"
+	keys := make(chan key, 8)
+	readKeys(&oneByteReader{b: []byte(in)}, keys)
+	var got []rune
+	for k := range keys {
+		if k.kind != keyRune {
+			t.Fatalf("kind %v rune %q", k.kind, k.r)
+		}
+		got = append(got, k.r)
+	}
+	if string(got) != in {
+		t.Errorf("readKeys = %q, want %q", string(got), in)
+	}
+}
+
+func TestReadKeysDanglingUTF8(t *testing.T) {
+	keys := make(chan key, 4)
+	readKeys(&oneByteReader{b: []byte{'q', 0xE6}}, keys)
+	var got []key
+	for k := range keys {
+		got = append(got, k)
+	}
+	if len(got) != 2 || got[0].r != 'q' || got[1].kind != keyRune || got[1].r != utf8.RuneError {
+		t.Fatalf("got %+v", got)
 	}
 }
