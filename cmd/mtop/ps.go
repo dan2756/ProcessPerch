@@ -165,11 +165,17 @@ func parsePSLine(line string) (Process, error) {
 	if err != nil {
 		return Process{}, fmt.Errorf("bad rss %q", fields[3])
 	}
+	// ps reports KiB. Reject a value whose byte count does not fit in a
+	// uint64: the multiply wraps, and the group total, --json, and mem
+	// hooks would all see the wrong size.
+	if rss > math.MaxUint64/1024 {
+		return Process{}, fmt.Errorf("bad rss %q", fields[3])
+	}
 	return Process{
 		PID:  pid,
 		PPID: ppid,
 		CPU:  cpu,
-		RSS:  rss * 1024, // ps reports KiB on both platforms
+		RSS:  rss * 1024,
 		Comm: comm,
 	}, nil
 }
