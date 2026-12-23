@@ -44,6 +44,12 @@ func readKeys(r io.Reader, keys chan<- key) {
 			if s := incompleteUTF8Suffix(pending); s > 0 {
 				emit = pending[:len(pending)-s]
 			}
+			// CSI and SS3 sequences can split the same way. parseKeys drops
+			// a truncated sequence, so ESC [ then A would type "A" instead
+			// of moving up. Hold ESC [ or ESC O until the final byte.
+			if s := incompleteEscSuffix(emit); s > 0 {
+				emit = emit[:len(emit)-s]
+			}
 		}
 		for _, k := range parseKeys(emit) {
 			keys <- k
@@ -70,6 +76,37 @@ func incompleteUTF8Suffix(b []byte) int {
 		return 0
 	}
 	return len(b) - i
+}
+
+// incompleteEscSuffix is the length of a trailing CSI or SS3 sequence that
+// has started but has no final byte yet. A lone ESC is not held: it is the
+// Escape key itself.
+func incompleteEscSuffix(b []byte) int {
+	i := -1
+	for j := len(b) - 1; j >= 0; j-- {
+		if b[j] == 0x1b {
+			i = j
+			break
+		}
+	}
+	if i < 0 || i == len(b)-1 {
+		return 0
+	}
+	seq := b[i:]
+	switch seq[1] {
+	case '[':
+		for k := 2; k < len(seq); k++ {
+			if seq[k] >= 0x40 && seq[k] <= 0x7e {
+				return 0
+			}
+		}
+		return len(seq)
+	case 'O':
+		if len(seq) < 3 {
+			return len(seq)
+		}
+	}
+	return 0
 }
 
 // parseKeys decodes one read's worth of raw terminal input. Terminals send

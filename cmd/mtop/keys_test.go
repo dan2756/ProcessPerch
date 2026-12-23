@@ -95,3 +95,51 @@ func TestReadKeysDanglingUTF8(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// splitReader returns its input in the given chunks, so a CSI sequence can
+// land half in one Read and half in the next.
+type splitReader struct{ parts [][]byte }
+
+func (r *splitReader) Read(p []byte) (int, error) {
+	if len(r.parts) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.parts[0])
+	if n < len(r.parts[0]) {
+		r.parts[0] = r.parts[0][n:]
+		return n, nil
+	}
+	r.parts = r.parts[1:]
+	return n, nil
+}
+
+func collectKeys(r io.Reader) []key {
+	keys := make(chan key, 16)
+	readKeys(r, keys)
+	var got []key
+	for k := range keys {
+		got = append(got, k)
+	}
+	return got
+}
+
+func TestReadKeysSplitEscape(t *testing.T) {
+	tests := []struct {
+		name  string
+		parts [][]byte
+		want  []key
+	}{
+		{"csi after intro", [][]byte{[]byte("\x1b["), []byte("A")}, []key{{kind: keyUp}}},
+		{"csi after param", [][]byte{[]byte("\x1b[6"), []byte("~")}, []key{{kind: keyPageDown}}},
+		{"ss3 after intro", [][]byte{[]byte("\x1bO"), []byte("A")}, []key{{kind: keyUp}}},
+		{"csi then rune", [][]byte{[]byte("j\x1b["), []byte("B")}, []key{{kind: keyRune, r: 'j'}, {kind: keyDown}}},
+		{"truncated at eof", [][]byte{[]byte("\x1b[")}, nil},
+		{"lone escape", [][]byte{[]byte("\x1b")}, []key{{kind: keyEsc}}},
+	}
+	for _, tt := range tests {
+		got := collectKeys(&splitReader{parts: tt.parts})
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: got %+v, want %+v", tt.name, got, tt.want)
+		}
+	}
+}
