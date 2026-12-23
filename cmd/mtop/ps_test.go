@@ -124,6 +124,8 @@ func TestParsePSLineErrors(t *testing.T) {
 		"1 0 -Inf 100 foo",
 		"1 0 0.0 -5 foo",
 		"-1 0 0.0 5 foo",
+		"1 0 0.0 18014398509481984 foo", // KiB that overflows when *1024
+		"1 0 0.0 18446744073709551615 foo",
 	} {
 		if p, err := parsePSLine(line); err == nil {
 			t.Errorf("parsePSLine(%q) = %+v, want error", line, p)
@@ -142,6 +144,20 @@ func TestParsePSSkipsHeaderAndJunk(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(procs) != 2 || procs[1].Comm != "/usr/libexec/logd" {
+		t.Fatalf("got %+v", procs)
+	}
+}
+
+func TestParsePSSkipsOverflowingRSS(t *testing.T) {
+	// 2^54 KiB * 1024 wraps to 0. Keeping the line would hide the process
+	// from mem hooks and report mem_bytes 0 in --json.
+	in := "1 0 1.5 18014398509481984 bad\n" +
+		"2 0 1.5 200 /bin/good\n"
+	procs, err := parsePS(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(procs) != 1 || procs[0].PID != 2 || procs[0].RSS != 200*1024 {
 		t.Fatalf("got %+v", procs)
 	}
 }
