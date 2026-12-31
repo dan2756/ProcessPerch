@@ -52,6 +52,11 @@ func parseBytes(s string) (uint64, error) {
 }
 
 func roundTenth(v float64) float64 {
+	// v*10 overflows to ±Inf once |v| exceeds MaxFloat64/10. Rounding a
+	// finite %CPU into Inf would make --json reject the whole snapshot.
+	if v > math.MaxFloat64/10 || v < -math.MaxFloat64/10 {
+		return v
+	}
 	return math.Round(v*10) / 10
 }
 

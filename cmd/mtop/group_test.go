@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -225,6 +227,42 @@ func TestNameKeyFoldsComposition(t *testing.T) {
 	comp := &Group{Name: nfc, Key: "a"}
 	if lessName(decomp, comp) || !lessName(comp, decomp) {
 		t.Errorf("lessName did not break the tie on key: decomp<comp %v comp<decomp %v", lessName(decomp, comp), lessName(comp, decomp))
+	}
+}
+
+func TestGroupTotalsStayFinite(t *testing.T) {
+	// parsePS accepts any finite %CPU, including 1e308. Rounding that to a
+	// tenth multiplies by 10, which overflows to +Inf, and encoding/json
+	// then refuses the snapshot.
+	groups := groupProcesses([]Process{
+		{PID: 1, CPU: 1e308, RSS: 1024, Comm: "hot"},
+	})
+	if len(groups) != 1 || math.IsInf(groups[0].CPU, 0) || math.IsNaN(groups[0].CPU) {
+		t.Fatalf("single huge cpu = %+v", groups)
+	}
+	if _, err := json.Marshal(groups[0].CPU); err != nil {
+		t.Fatalf("json of huge cpu: %v", err)
+	}
+
+	groups = groupProcesses([]Process{
+		{PID: 1, CPU: 1e308, RSS: 1024, Comm: "hot"},
+		{PID: 2, CPU: 1e308, RSS: 1024, Comm: "hot"},
+	})
+	if len(groups) != 1 || math.IsInf(groups[0].CPU, 0) || math.IsNaN(groups[0].CPU) {
+		t.Fatalf("summed huge cpu = %+v", groups)
+	}
+	if _, err := json.Marshal(groups[0].CPU); err != nil {
+		t.Fatalf("json of summed huge cpu: %v", err)
+	}
+
+	// Two RSS values that each fit in a uint64 still wrap when added.
+	maxRSS := uint64(math.MaxUint64/1024) * 1024
+	groups = groupProcesses([]Process{
+		{PID: 1, CPU: 1, RSS: maxRSS, Comm: "big"},
+		{PID: 2, CPU: 1, RSS: maxRSS, Comm: "big"},
+	})
+	if len(groups) != 1 || groups[0].RSS != math.MaxUint64 {
+		t.Fatalf("summed rss = %d, want %d", groups[0].RSS, uint64(math.MaxUint64))
 	}
 }
 

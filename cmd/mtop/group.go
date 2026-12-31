@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"sort"
 	"strings"
@@ -42,8 +43,20 @@ func groupProcesses(procs []Process) []Group {
 			groups = append(groups, Group{Key: key, Name: name, Bundle: bundle})
 		}
 		g := &groups[i]
-		g.CPU += p.CPU
-		g.RSS += p.RSS
+		// Each process value is finite and fits in its type, but the
+		// group total can still overflow: two 1e308 %CPU values become
+		// +Inf, and --json then fails for every group. RSS wraps the
+		// same way, which would hide a huge app from mem hooks.
+		if sum := g.CPU + p.CPU; math.IsInf(sum, 0) {
+			g.CPU = math.MaxFloat64
+		} else {
+			g.CPU = sum
+		}
+		if p.RSS > math.MaxUint64-g.RSS {
+			g.RSS = math.MaxUint64
+		} else {
+			g.RSS += p.RSS
+		}
 		g.Procs = append(g.Procs, p)
 	}
 	for i := range groups {

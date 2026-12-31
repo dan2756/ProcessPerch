@@ -1,6 +1,18 @@
 package main
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
+
+func TestRoundTenthKeepsHugeFinite(t *testing.T) {
+	if got := roundTenth(12.34); got != 12.3 {
+		t.Errorf("roundTenth(12.34) = %v", got)
+	}
+	if got := roundTenth(1e308); math.IsInf(got, 0) || got != 1e308 {
+		t.Errorf("roundTenth(1e308) = %v, want the finite input", got)
+	}
+}
 
 func TestFormatBytes(t *testing.T) {
 	tests := []struct {
