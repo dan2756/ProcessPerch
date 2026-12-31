@@ -142,10 +142,13 @@ func unsafeTermRune(r rune) bool {
 
 // runeWidth is the number of terminal columns r takes up. Combining marks
 // (as in the decomposed file names macOS often uses) and other zero-width
-// characters take none.
+// characters take none. Emoji modifiers are drawn on the preceding emoji,
+// so they add no columns of their own.
 func runeWidth(r rune) int {
 	switch {
 	case unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf):
+		return 0
+	case r >= 0x1F3FB && r <= 0x1F3FF: // emoji modifiers, U+1F3FB..U+1F3FF
 		return 0
 	case unicode.Is(wide, r):
 		return 2
@@ -157,17 +160,52 @@ func runeWidth(r rune) int {
 	return 1
 }
 
+const (
+	vs15   = '\uFE0E' // text presentation
+	vs16   = '\uFE0F' // emoji presentation
+	keycap = '\u20E3'
+)
+
+// nextCluster is the display width and byte length of the cluster at s[i:].
+// A trailing VS16 turns a one-column character into a two-column emoji
+// (⚠️, ❤️); the selector and any skin-tone modifier stay with that base.
+func nextCluster(s string, i int) (w, size int) {
+	r, n := utf8.DecodeRuneInString(s[i:])
+	if n == 0 {
+		return 0, 0
+	}
+	w, size = runeWidth(r), n
+	for i+size < len(s) {
+		r2, n2 := utf8.DecodeRuneInString(s[i+size:])
+		switch {
+		case r2 == vs16:
+			if w < 2 {
+				w = 2
+			}
+			size += n2
+		case r2 == vs15 || r2 == keycap || (r2 >= 0x1F3FB && r2 <= 0x1F3FF):
+			size += n2
+		default:
+			return w, size
+		}
+	}
+	return w, size
+}
+
 // displayWidth is the number of terminal columns s takes up.
 func displayWidth(s string) int {
 	n := 0
-	for _, r := range s {
-		n += runeWidth(r)
+	for i := 0; i < len(s); {
+		w, size := nextCluster(s, i)
+		n += w
+		i += size
 	}
 	return n
 }
 
 // truncate shortens s to at most n terminal columns, marking the cut with
-// an ellipsis.
+// an ellipsis. Clusters are kept whole so a cut never leaves a dangling
+// variation selector or skin-tone modifier.
 func truncate(s string, n int) string {
 	if n <= 0 {
 		return ""
@@ -176,10 +214,13 @@ func truncate(s string, n int) string {
 		return s
 	}
 	w := 0
-	for i, r := range s {
-		if w += runeWidth(r); w > n-1 {
+	for i := 0; i < len(s); {
+		cw, size := nextCluster(s, i)
+		if w+cw > n-1 {
 			return s[:i] + "…"
 		}
+		w += cw
+		i += size
 	}
 	return s
 }
