@@ -235,6 +235,27 @@ func press(t *testing.T, u *ui, s string) {
 	}
 }
 
+func TestRenderEmojiPresentationNames(t *testing.T) {
+	u := testUI(t, []Process{
+		{PID: 10, CPU: 3, RSS: 1 << 20, Comm: "/Applications/Warn⚠️.app/Contents/MacOS/Warn"},
+		{PID: 20, CPU: 2, RSS: 1 << 20, Comm: "/Applications/Love❤️.app/Contents/MacOS/Love"},
+		{PID: 30, CPU: 1, RSS: 1 << 20, Comm: "plain"},
+	})
+	lines := screen(u, 70, 8)
+	col := strings.Index(lines[1], "PROCS") + len("PROCS")
+	for i, l := range lines {
+		if w := displayWidth(l); w > 70 {
+			t.Errorf("line %d is %d columns wide: %q", i, w, l)
+		}
+		if i < 2 || i >= len(lines)-1 || l == "" {
+			continue
+		}
+		if displayCol(l, "1 ") != col-1 {
+			t.Errorf("line %d: count not under PROCS: %q", i, l)
+		}
+	}
+}
+
 func TestLargeCPUStaysAligned(t *testing.T) {
 	u := testUI(t, []Process{
 		{PID: 10, CPU: 12345.6, RSS: 1023, Comm: "busy"},

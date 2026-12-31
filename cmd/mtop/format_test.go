@@ -56,6 +56,14 @@ func TestWideAndCombiningWidth(t *testing.T) {
 		{"🚀", 2}, // U+1F680 is Wide and outside the hand-listed emoji blocks
 		{"✨", 2},
 		{"🪐", 2},
+		{"⚠️", 2}, // U+26A0 is Neutral; VS16 makes it an emoji, two columns
+		{"❤️", 2},
+		{"™️", 2},
+		{"☺️", 2},
+		{"❄️", 2},
+		{"1️⃣", 2}, // keycap: digit, VS16, enclosing keycap
+		{"👍🏻", 2},  // skin tone is drawn on the thumbs-up, not beside it
+		{"⚠", 1},   // text presentation stays one column
 	}
 	for _, tt := range tests {
 		if got := displayWidth(tt.s); got != tt.want {
@@ -87,6 +95,23 @@ func TestWideAndCombiningWidth(t *testing.T) {
 	}
 	if got := truncate("🚀ab", 2); got != "…" {
 		t.Errorf("truncate rocket = %q", got)
+	}
+	// VS16 emoji are two columns too: "❤️x" is three columns, so a
+	// two-column field cannot keep the heart and the x.
+	if got := displayWidth("❤️x"); got != 3 {
+		t.Errorf("displayWidth heart+x = %d, want 3", got)
+	}
+	if got := truncate("❤️x", 2); got != "…" {
+		t.Errorf("truncate heart = %q", got)
+	}
+	if got := pad("⚠️", 4); got != "⚠️  " {
+		t.Errorf("pad warning = %q", got)
+	}
+	if got := truncate("⚠️ab", 3); got != "⚠️…" {
+		t.Errorf("truncate warning = %q", got)
+	}
+	if got := pad("👍🏻", 4); got != "👍🏻  " {
+		t.Errorf("pad thumbs = %q", got)
 	}
 }
 
